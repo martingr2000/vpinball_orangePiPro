@@ -3297,7 +3297,6 @@ RenderTarget* Renderer::SetupAncillaryRenderTarget(
          glBindFramebuffer(GL_READ_FRAMEBUFFER, previousReadFBO);
          glBindFramebuffer(GL_DRAW_FRAMEBUFFER, previousDrawFBO);
 
-         RenderTarget::OnFrameFlushed();
       }
 
       rt->SetExternalPresentation(true);
