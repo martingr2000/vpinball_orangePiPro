@@ -3603,7 +3603,15 @@ void Renderer::PresentAncillaryWindowsGL()
    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFBO);
 
    if (!SDL_GL_GetSwapInterval(&swapInterval))
+   {
+      static bool loggedSwapIntervalFailure = false;
+      if (!loggedSwapIntervalFailure)
+      {
+         loggedSwapIntervalFailure = true;
+         PLOGE << "GL ancillary swap interval query failed: " << SDL_GetError();
+      }
       return;
+   }
 
    const GLboolean scissorEnabled = glIsEnabled(GL_SCISSOR_TEST);
 
@@ -3631,10 +3639,32 @@ void Renderer::PresentAncillaryWindowsGL()
       glBindFramebuffer(GL_READ_FRAMEBUFFER, rt->GetCoreFrameBuffer());
       glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
 
+      static bool loggedBackglassBlit = false;
+      const bool diagnoseBackglass =
+         id == VPXWindowId::VPXWINDOW_Backglass && !loggedBackglassBlit;
+      GLenum beforeBlit = GL_NO_ERROR;
+      GLenum readStatus = GL_FRAMEBUFFER_COMPLETE;
+      GLenum drawStatus = GL_FRAMEBUFFER_COMPLETE;
+      if (diagnoseBackglass)
+      {
+         beforeBlit = glGetError();
+         readStatus = glCheckFramebufferStatus(GL_READ_FRAMEBUFFER);
+         drawStatus = glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER);
+      }
       glBlitFramebuffer(
          0, 0, rt->GetWidth(), rt->GetHeight(),
          0, 0, wnd->GetPixelWidth(), wnd->GetPixelHeight(),
          GL_COLOR_BUFFER_BIT, GL_NEAREST);
+      if (diagnoseBackglass)
+      {
+         loggedBackglassBlit = true;
+         const GLenum afterBlit = glGetError();
+         PLOGI << "GL backglass blit: before=" << beforeBlit
+            << " readStatus=" << readStatus << " drawStatus=" << drawStatus
+            << " after=" << afterBlit
+            << " source=" << rt->GetWidth() << "x" << rt->GetHeight()
+            << " destination=" << wnd->GetPixelWidth() << "x" << wnd->GetPixelHeight();
+      }
 
       if (!SDL_GL_SwapWindow(wnd->GetCore()))
       {
