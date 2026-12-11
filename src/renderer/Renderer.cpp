@@ -3278,6 +3278,13 @@ RenderTarget* Renderer::SetupAncillaryRenderTarget(
       }
 
       if (rt == nullptr)
+      {
+         GLint previousReadFBO = 0;
+         GLint previousDrawFBO = 0;
+
+         glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &previousReadFBO);
+         glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previousDrawFBO);
+
          rt = std::make_unique<RenderTarget>(
             m_renderDevice,
             SurfaceType::RT_DEFAULT,
@@ -3286,6 +3293,12 @@ RenderTarget* Renderer::SetupAncillaryRenderTarget(
             colorFormat::RGBA8,
             true, 1,
             "Unable to create GL ancillary framebuffer");
+
+         glBindFramebuffer(GL_READ_FRAMEBUFFER, previousReadFBO);
+         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, previousDrawFBO);
+
+         RenderTarget::OnFrameFlushed();
+      }
 
       rt->SetExternalPresentation(true);
       outputRT = rt.get();
