@@ -3584,6 +3584,9 @@ int Renderer::GetAOMode() const // 0=Off, 1=Static, 2=Dynamic
 #ifdef ENABLE_OPENGL
 void Renderer::PresentAncillaryWindowsGL()
 {
+   if (SDL_getenv("VPX_TEST_SKIP_ANCILLARY_PRESENT") != nullptr)
+      return;
+
    static bool presentationDisabled = false;
    if (presentationDisabled)
       return;
