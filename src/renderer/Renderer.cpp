@@ -359,6 +359,11 @@ Renderer::~Renderer()
    delete m_pOffscreenVRRight;
    for (int window = 0; window <= VPXWindowId::VPXWINDOW_Topper; window++)
       m_ancillaryWndHdrRT[window] = nullptr;
+
+#ifdef ENABLE_OPENGL
+   for (int window = 0; window <= VPXWindowId::VPXWINDOW_Topper; window++)
+      m_ancillaryWndGLRT[window].reset();
+#endif
    #if defined(ENABLE_DX9) || defined(__OPENGLES__) || defined(__APPLE__) || (defined(__ANDROID__) && defined(ENABLE_XR))
    m_envRadianceTexture.reset();
    #else
@@ -3248,6 +3253,43 @@ RenderTarget* Renderer::SetupAncillaryRenderTarget(
       outputX = 0;
       outputY = 0;
    }
+#elif defined(ENABLE_OPENGL)
+   else if (output.GetMode() == VPX::RenderOutput::OM_WINDOW)
+   {
+      VPX::Window* const wnd = output.GetWindow();
+      if (wnd == nullptr)
+         return nullptr;
+
+      outputW = wnd->GetPixelWidth();
+      outputH = wnd->GetPixelHeight();
+      outputX = 0;
+      outputY = 0;
+
+      if (outputW <= 0 || outputH <= 0)
+         return nullptr;
+
+      auto& rt = m_ancillaryWndGLRT[window];
+
+      if (rt != nullptr &&
+          (rt->GetWidth() != outputW || rt->GetHeight() != outputH))
+      {
+         m_renderDevice->SubmitRenderFrame();
+         rt.reset();
+      }
+
+      if (rt == nullptr)
+         rt = std::make_unique<RenderTarget>(
+            m_renderDevice,
+            SurfaceType::RT_DEFAULT,
+            hdrRTName + " GL",
+            outputW, outputH,
+            colorFormat::RGBA8,
+            true, 1,
+            "Unable to create GL ancillary framebuffer");
+
+      rt->SetExternalPresentation(true);
+      outputRT = rt.get();
+   }
 #endif
    else
    {
@@ -3525,3 +3567,100 @@ int Renderer::GetAOMode() const // 0=Off, 1=Static, 2=Dynamic
       return 2;
    return IsUsingStaticPrepass() ? 1 : 0; // If AO is static prepass only, and we are running without it, disable AO
 }
+
+
+#ifdef ENABLE_OPENGL
+void Renderer::PresentAncillaryWindowsGL()
+{
+   static bool presentationDisabled = false;
+   if (presentationDisabled)
+      return;
+
+   auto needsPresentation = [&](VPXWindowId id, const VPX::RenderOutput& output)
+   {
+      return output.GetMode() == VPX::RenderOutput::OM_WINDOW
+         && m_ancillaryWndRendered[id]
+         && m_ancillaryWndGLRT[id] != nullptr
+         && output.GetWindow() != nullptr;
+   };
+
+   if (!needsPresentation(VPXWindowId::VPXWINDOW_Backglass, g_pplayer->m_backglassOutput)
+       && !needsPresentation(VPXWindowId::VPXWINDOW_ScoreView, g_pplayer->m_scoreViewOutput)
+       && !needsPresentation(VPXWindowId::VPXWINDOW_Topper, g_pplayer->m_topperOutput))
+      return;
+
+   SDL_Window* const mainWindow = SDL_GL_GetCurrentWindow();
+   SDL_GLContext context = SDL_GL_GetCurrentContext();
+
+   if (mainWindow == nullptr || context == nullptr)
+      return;
+
+   GLint readFBO = 0;
+   GLint drawFBO = 0;
+   GLint swapInterval = 0;
+
+   glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFBO);
+   glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFBO);
+
+   if (!SDL_GL_GetSwapInterval(&swapInterval))
+      return;
+
+   const GLboolean scissorEnabled = glIsEnabled(GL_SCISSOR_TEST);
+
+   auto present = [&](VPXWindowId id, const VPX::RenderOutput& output)
+   {
+      if (presentationDisabled || output.GetMode() != VPX::RenderOutput::OM_WINDOW)
+         return;
+
+      auto* rt = m_ancillaryWndGLRT[id].get();
+      auto* wnd = output.GetWindow();
+
+      if (!m_ancillaryWndRendered[id] || rt == nullptr || wnd == nullptr)
+         return;
+
+      if (!SDL_GL_MakeCurrent(wnd->GetCore(), context))
+      {
+         PLOGE << "GL ancillary context switch failed: " << SDL_GetError();
+         presentationDisabled = true;
+         return;
+      }
+
+      SDL_GL_SetSwapInterval(0);
+
+      glDisable(GL_SCISSOR_TEST);
+      glBindFramebuffer(GL_READ_FRAMEBUFFER, rt->GetCoreFrameBuffer());
+      glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+
+      glBlitFramebuffer(
+         0, 0, rt->GetWidth(), rt->GetHeight(),
+         0, 0, wnd->GetPixelWidth(), wnd->GetPixelHeight(),
+         GL_COLOR_BUFFER_BIT, GL_NEAREST);
+
+      if (!SDL_GL_SwapWindow(wnd->GetCore()))
+      {
+         PLOGE << "GL ancillary swap failed: " << SDL_GetError();
+         presentationDisabled = true;
+      }
+   };
+
+   present(VPXWindowId::VPXWINDOW_Backglass, g_pplayer->m_backglassOutput);
+   present(VPXWindowId::VPXWINDOW_ScoreView, g_pplayer->m_scoreViewOutput);
+   present(VPXWindowId::VPXWINDOW_Topper, g_pplayer->m_topperOutput);
+
+   if (!SDL_GL_MakeCurrent(mainWindow, context))
+   {
+      PLOGE << "GL playfield context restore failed: " << SDL_GetError();
+      std::abort();
+   }
+
+   SDL_GL_SetSwapInterval(swapInterval);
+
+   glBindFramebuffer(GL_READ_FRAMEBUFFER, readFBO);
+   glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawFBO);
+
+   if (scissorEnabled)
+      glEnable(GL_SCISSOR_TEST);
+   else
+      glDisable(GL_SCISSOR_TEST);
+}
+#endif

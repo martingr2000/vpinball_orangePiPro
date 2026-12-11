@@ -185,7 +185,11 @@ bool RenderFrame::Execute(const bool log)
       vector<RenderPass*> sortedPasses; // FIXME use list since we are populating through insertions
       RenderPass* lastPass = m_passes.back();
       for (auto pass : m_passes) // Always keep renderpasses rendering to an output window framebuffer
+#if defined(ENABLE_OPENGL)
+         if (lastPass != pass && (pass->m_rt->IsBackBuffer() || pass->m_rt->NeedsExternalPresentation()))
+#else
          if (lastPass != pass && pass->m_rt->IsBackBuffer())
+#endif
             lastPass->AddPrecursor(pass);
       SortPasses(m_passes.back(), sortedPasses);
       // Sort commands & split on command level dependencies (commands that needs a pass to be executed just before them, used for refracting parts that uses a screen copy just before using it as a shading texture)

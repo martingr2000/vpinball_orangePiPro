@@ -52,6 +52,8 @@ public:
    static void OnFrameFlushed() { current_render_target = nullptr; current_render_layer = 0; }
 #elif defined(ENABLE_OPENGL)
    GLuint GetCoreFrameBuffer() const { return m_framebuffer; }
+   void SetExternalPresentation(bool enabled) { m_externalPresentation = enabled; }
+   bool NeedsExternalPresentation() const { return m_externalPresentation; }
 #elif defined(ENABLE_DX9)
    IDirect3DSurface9* GetCoreColorSurface() { return m_color_surface; }
 #endif
@@ -91,6 +93,7 @@ private:
    bool m_needResolve = false;
 #elif defined(ENABLE_OPENGL)
    GLuint m_framebuffer = 0;
+   bool m_externalPresentation = false;
    GLenum m_texTarget = 0;
    GLuint m_color_tex = 0;
    GLuint m_depth_tex = 0;

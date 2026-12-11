@@ -64,6 +64,10 @@ public:
 
    void RenderFrame();
 
+#ifdef ENABLE_OPENGL
+   void PresentAncillaryWindowsGL();
+#endif
+
    enum ColorSpace
    {
       Linear,
@@ -245,6 +249,9 @@ private:
    void DrawEmbeddedQuad(RenderTarget* outputRT, int x, int y, int w, int h, float r, float g, float b);
    void RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput& output, RenderTarget* embedRT, const vector<AncillaryRendererDef>& ancillaryWndRenderers);
    std::unique_ptr<RenderTarget> m_ancillaryWndHdrRT[VPXWindowId::VPXWINDOW_Topper + 1];
+#ifdef ENABLE_OPENGL
+   std::unique_ptr<RenderTarget> m_ancillaryWndGLRT[VPXWindowId::VPXWINDOW_Topper + 1];
+#endif
    bool m_ancillaryWndRendered[VPXWindowId::VPXWINDOW_Topper + 1] = {}; // Whether a renderer claimed the window on the last frame
    struct AncillaryRenderSetup
    {

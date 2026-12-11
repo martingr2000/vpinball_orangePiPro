@@ -2253,6 +2253,9 @@ void RenderDevice::Flip()
    SubmitAndFlipFrame(true);
 
    #elif defined(ENABLE_OPENGL)
+   if (g_pplayer != nullptr && g_pplayer->m_renderer != nullptr)
+      g_pplayer->m_renderer->PresentAncillaryWindowsGL();
+
    SDL_GL_SwapWindow(m_outputWnd[0]->GetCore());
    if (!m_isVR)
       g_pplayer->m_logicProfiler.OnPresented(usec());
